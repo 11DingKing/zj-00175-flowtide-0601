@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>海岛客流动态监测与预警调控系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          sans-serif;
+        background: linear-gradient(
+          135deg,
+          #0a1628 0%,
+          #1a2a4a 50%,
+          #0d2137 100%
+        );
+        color: #e0e6ef;
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .container {
+        max-width: 1600px;
+        margin: 0 auto;
+      }
+      .header {
+        text-align: center;
+        padding: 20px 0 30px;
+        border-bottom: 1px solid rgba(64, 158, 255, 0.3);
+        margin-bottom: 25px;
+      }
+      .header h1 {
+        font-size: 32px;
+        background: linear-gradient(90deg, #40a9ff, #69c0ff, #40a9ff);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: 4px;
+      }
+      .header .subtitle {
+        color: #8c9bb5;
+        margin-top: 8px;
+        font-size: 14px;
+      }
+      .header .time {
+        color: #69c0ff;
+        margin-top: 6px;
+        font-size: 13px;
+      }
+
+      .status-bar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 25px;
+      }
+      .stat-card {
+        background: rgba(22, 43, 74, 0.7);
+        border: 1px solid rgba(64, 158, 255, 0.2);
+        border-radius: 10px;
+        padding: 20px;
+        text-align: center;
+        backdrop-filter: blur(10px);
+      }
+      .stat-card .label {
+        color: #8c9bb5;
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+      .stat-card .value {
+        font-size: 32px;
+        font-weight: bold;
+        color: #fff;
+      }
+      .stat-card .sub {
+        font-size: 12px;
+        margin-top: 6px;
+        color: #69c0ff;
+      }
+      .stat-card.danger .value {
+        color: #ff4d4f;
+      }
+      .stat-card.danger {
+        border-color: rgba(255, 77, 79, 0.4);
+      }
+      .stat-card.warning .value {
+        color: #faad14;
+      }
+      .stat-card.warning {
+        border-color: rgba(250, 173, 20, 0.4);
+      }
+
+      .main-grid {
+        display: grid;
+        grid-template-columns: 1.3fr 1fr;
+        gap: 20px;
+      }
+      @media (max-width: 1200px) {
+        .main-grid {
+          grid-template-columns: 1fr;
+        }
+        .status-bar {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      .panel {
+        background: rgba(22, 43, 74, 0.6);
+        border: 1px solid rgba(64, 158, 255, 0.2);
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        backdrop-filter: blur(10px);
+      }
+      .panel-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #69c0ff;
+        margin-bottom: 16px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(64, 158, 255, 0.2);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .panel-title .tabs {
+        display: flex;
+        gap: 8px;
+      }
+      .panel-title .tab {
+        font-size: 12px;
+        padding: 4px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        color: #8c9bb5;
+        background: rgba(64, 158, 255, 0.1);
+      }
+      .panel-title .tab.active {
+        background: #40a9ff;
+        color: #fff;
+      }
+
+      .zone-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 14px;
+      }
+      .zone-card {
+        background: rgba(10, 22, 40, 0.8);
+        border: 1px solid rgba(64, 158, 255, 0.25);
+        border-radius: 8px;
+        padding: 16px;
+        position: relative;
+        overflow: hidden;
+      }
+      .zone-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: #52c41a;
+      }
+      .zone-card.yellow::before {
+        background: #faad14;
+      }
+      .zone-card.red::before {
+        background: #ff4d4f;
+      }
+      .zone-card .zone-name {
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 4px;
+      }
+      .zone-card .zone-type {
+        font-size: 12px;
+        color: #8c9bb5;
+        margin-bottom: 14px;
+      }
+      .zone-card .count-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 10px;
+      }
+      .zone-card .current-count {
+        font-size: 28px;
+        font-weight: bold;
+        color: #fff;
+      }
+      .zone-card .max-count {
+        font-size: 13px;
+        color: #8c9bb5;
+      }
+      .progress-bar {
+        height: 6px;
+        background: rgba(64, 158, 255, 0.15);
+        border-radius: 3px;
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #52c41a, #73d13d);
+        border-radius: 3px;
+        transition: width 0.5s;
+      }
+      .zone-card.yellow .progress-fill {
+        background: linear-gradient(90deg, #faad14, #ffc53d);
+      }
+      .zone-card.red .progress-fill {
+        background: linear-gradient(90deg, #ff4d4f, #ff7875);
+      }
+      .zone-card .zone-footer {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #8c9bb5;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .status-badge.normal {
+        background: rgba(82, 196, 26, 0.2);
+        color: #52c41a;
+      }
+      .status-badge.yellow {
+        background: rgba(250, 173, 20, 0.2);
+        color: #faad14;
+      }
+      .status-badge.red {
+        background: rgba(255, 77, 79, 0.2);
+        color: #ff4d4f;
+      }
+
+      .alert-item {
+        background: rgba(10, 22, 40, 0.8);
+        border-left: 3px solid #ff4d4f;
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+      }
+      .alert-item.yellow {
+        border-left-color: #faad14;
+      }
+      .alert-item.resolved {
+        opacity: 0.5;
+        border-left-color: #52c41a;
+      }
+      .alert-item .alert-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+      .alert-item .alert-level {
+        font-weight: bold;
+        font-size: 13px;
+      }
+      .alert-item .alert-level.red {
+        color: #ff4d4f;
+      }
+      .alert-item .alert-level.yellow {
+        color: #faad14;
+      }
+      .alert-item .alert-time {
+        font-size: 11px;
+        color: #8c9bb5;
+      }
+      .alert-item .alert-msg {
+        font-size: 13px;
+        color: #d9d9d9;
+      }
+      .alert-item .alert-zone {
+        font-size: 11px;
+        color: #69c0ff;
+        margin-top: 4px;
+      }
+      .alert-item .resolve-btn {
+        margin-top: 8px;
+        padding: 4px 10px;
+        background: rgba(82, 196, 26, 0.2);
+        color: #52c41a;
+        border: 1px solid rgba(82, 196, 26, 0.4);
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .command-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .command-form select,
+      .command-form textarea,
+      .command-form input {
+        background: rgba(10, 22, 40, 0.8);
+        border: 1px solid rgba(64, 158, 255, 0.3);
+        border-radius: 6px;
+        padding: 8px 12px;
+        color: #e0e6ef;
+        font-size: 13px;
+        font-family: inherit;
+      }
+      .command-form textarea {
+        resize: vertical;
+        min-height: 60px;
+      }
+      .command-form button {
+        padding: 8px 16px;
+        background: linear-gradient(90deg, #1890ff, #40a9ff);
+        border: none;
+        border-radius: 6px;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .command-item {
+        background: rgba(10, 22, 40, 0.8);
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        border: 1px solid rgba(64, 158, 255, 0.2);
+      }
+      .command-item.acked {
+        border-color: rgba(82, 196, 26, 0.4);
+      }
+      .command-item .cmd-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      .command-item .cmd-type {
+        background: rgba(64, 158, 255, 0.2);
+        color: #69c0ff;
+        padding: 2px 8px;
+        border-radius: 4px;
+      }
+      .command-item .cmd-content {
+        font-size: 13px;
+        color: #d9d9d9;
+        margin-bottom: 8px;
+      }
+      .command-item .cmd-result {
+        font-size: 12px;
+        color: #52c41a;
+        padding: 6px 0;
+        border-top: 1px dashed rgba(82, 196, 26, 0.3);
+      }
+      .command-item .ack-form {
+        margin-top: 8px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .command-item .ack-form input {
+        flex: 1;
+        min-width: 150px;
+        background: rgba(10, 22, 40, 0.8);
+        border: 1px solid rgba(64, 158, 255, 0.3);
+        border-radius: 4px;
+        padding: 6px 10px;
+        color: #e0e6ef;
+        font-size: 12px;
+      }
+      .command-item .ack-form button {
+        padding: 6px 12px;
+        background: rgba(82, 196, 26, 0.2);
+        color: #52c41a;
+        border: 1px solid rgba(82, 196, 26, 0.4);
+        border-radius: 4px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .chart-container {
+        position: relative;
+        height: 280px;
+      }
+      .chart-container.small {
+        height: 220px;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .stats-grid .mini-stat {
+        background: rgba(10, 22, 40, 0.8);
+        border-radius: 6px;
+        padding: 12px;
+        text-align: center;
+      }
+      .stats-grid .mini-stat .ms-label {
+        font-size: 11px;
+        color: #8c9bb5;
+      }
+      .stats-grid .mini-stat .ms-value {
+        font-size: 20px;
+        font-weight: bold;
+        color: #69c0ff;
+        margin-top: 4px;
+      }
+
+      .appointment-list {
+        max-height: 300px;
+        overflow-y: auto;
+      }
+      .appointment-item {
+        background: rgba(10, 22, 40, 0.8);
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+      }
+      .appointment-item .apt-info {
+        flex: 1;
+      }
+      .appointment-item .apt-slot {
+        color: #69c0ff;
+        font-weight: 600;
+      }
+      .appointment-item .apt-name {
+        color: #d9d9d9;
+        margin-left: 10px;
+      }
+      .appointment-item .apt-count {
+        color: #8c9bb5;
+        margin-left: 10px;
+        font-size: 12px;
+      }
+      .appointment-item .arrive-btn {
+        padding: 4px 10px;
+        background: rgba(82, 196, 26, 0.2);
+        color: #52c41a;
+        border: 1px solid rgba(82, 196, 26, 0.4);
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .appointment-item.queued {
+        border-left: 3px solid #faad14;
+      }
+      .appointment-item.arrived {
+        opacity: 0.6;
+      }
+
+      .pulse {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #52c41a;
+        animation: pulse 1.5s infinite;
+        margin-right: 6px;
+      }
+      .pulse.yellow {
+        background: #faad14;
+      }
+      .pulse.red {
+        background: #ff4d4f;
+      }
+      @keyframes pulse {
+        0% {
+          box-shadow: 0 0 0 0 rgba(82, 196, 26, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 8px rgba(82, 196, 26, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(82, 196, 26, 0);
+        }
+      }
+      .pulse.yellow {
+        animation-name: pulse-yellow;
+      }
+      @keyframes pulse-yellow {
+        0% {
+          box-shadow: 0 0 0 0 rgba(250, 173, 20, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 8px rgba(250, 173, 20, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(250, 173, 20, 0);
+        }
+      }
+      .pulse.red {
+        animation-name: pulse-red;
+      }
+      @keyframes pulse-red {
+        0% {
+          box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 8px rgba(255, 77, 79, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(255, 77, 79, 0);
+        }
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: rgba(10, 22, 40, 0.5);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(64, 158, 255, 0.4);
+        border-radius: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🏝️ 海岛客流动态监测与预警调控系统</h1>
+        <div class="subtitle">
+          Island Passenger Flow Dynamic Monitoring & Early Warning Control
+          System
+        </div>
+        <div class="time" id="currentTime"></div>
+      </div>
+
+      <div class="status-bar">
+        <div class="stat-card" id="islandTotalCard">
+          <div class="label">全岛在园人数</div>
+          <div class="value" id="islandTotal">0</div>
+          <div class="sub">
+            <span class="pulse" id="islandPulse"></span
+            ><span id="islandStatusText">运行正常</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="label">今日累计进岛</div>
+          <div class="value" id="islandDaily">0</div>
+          <div class="sub">人次</div>
+        </div>
+        <div class="stat-card warning" id="yellowAlertCard">
+          <div class="label">黄色预警</div>
+          <div class="value" id="yellowAlertCount">0</div>
+          <div class="sub">承载量 ≥80%</div>
+        </div>
+        <div class="stat-card danger" id="redAlertCard">
+          <div class="label">红色预警</div>
+          <div class="value" id="redAlertCount">0</div>
+          <div class="sub">承载量 ≥100% 已限流</div>
+        </div>
+      </div>
+
+      <div class="main-grid">
+        <div>
+          <div class="panel">
+            <div class="panel-title">
+              <span>📍 片区实时客流监测</span>
+            </div>
+            <div class="zone-cards" id="zoneCards"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>📈 各片区分时段客流曲线</span>
+              <div class="tabs" id="curveTabs">
+                <div class="tab active" data-curve="enter">入园人数</div>
+                <div class="tab" data-curve="compare">实时在园</div>
+              </div>
+            </div>
+            <div class="chart-container">
+              <canvas id="flowCurveChart"></canvas>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>📊 运营统计分析</span>
+            </div>
+            <div class="stats-grid" id="statsGrid"></div>
+            <div class="chart-container small">
+              <canvas id="statsChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel">
+            <div class="panel-title">
+              <span>⚠️ 预警信息</span>
+              <div class="tabs" id="alertTabs">
+                <div class="tab active" data-alert="active">未处理</div>
+                <div class="tab" data-alert="all">全部</div>
+              </div>
+            </div>
+            <div
+              id="alertList"
+              style="max-height: 260px; overflow-y: auto"
+            ></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>📡 调控指令下发</span>
+            </div>
+            <div class="command-form" id="commandForm">
+              <select id="cmdZone">
+                <option value="">全岛广播</option>
+              </select>
+              <select id="cmdType">
+                <option value="diversion">疏导分流</option>
+                <option value="restriction">入口限流</option>
+                <option value="evacuation">紧急疏散</option>
+                <option value="info">信息发布</option>
+              </select>
+              <textarea
+                id="cmdContent"
+                placeholder="请输入指令内容..."
+              ></textarea>
+              <button type="button" id="sendCmdBtn">下发指令</button>
+            </div>
+            <div
+              style="max-height: 280px; overflow-y: auto"
+              id="commandList"
+            ></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>🎫 预约管理</span>
+            </div>
+            <div class="stats-grid">
+              <div class="mini-stat">
+                <div class="ms-label">今日预约额度</div>
+                <div class="ms-value" id="aptQuota">0</div>
+              </div>
+              <div class="mini-stat">
+                <div class="ms-label">已预约</div>
+                <div class="ms-value" id="aptBooked">0</div>
+              </div>
+              <div class="mini-stat">
+                <div class="ms-label">到访转化率</div>
+                <div class="ms-value" id="aptConversion">0%</div>
+              </div>
+            </div>
+            <div style="margin-bottom: 12px">
+              <div style="font-size: 12px; color: #8c9bb5; margin-bottom: 4px">
+                预约进度
+              </div>
+              <div class="progress-bar">
+                <div
+                  class="progress-fill"
+                  id="aptProgress"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="appointment-list" id="appointmentList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        currentCurve: "enter",
+        currentAlert: "active",
+        flowCurveChart: null,
+        statsChart: null,
+      };
+
+      function updateTime() {
+        const now = new Date();
+        document.getElementById("currentTime").textContent =
+          now.toLocaleDateString("zh-CN") +
+          " " +
+          now.toLocaleTimeString("zh-CN");
+      }
+      setInterval(updateTime, 1000);
+      updateTime();
+
+      async function fetchJSON(url) {
+        const res = await fetch(url);
+        return res.json();
+      }
+
+      function renderIslandStatus(data) {
+        document.getElementById("islandTotal").textContent =
+          data.total_on_island;
+        document.getElementById("islandDaily").textContent = data.daily_total;
+        const statusText = document.getElementById("islandStatusText");
+        const pulse = document.getElementById("islandPulse");
+        pulse.className =
+          "pulse " + (data.status === "normal" ? "" : data.status);
+        statusText.textContent =
+          data.status === "normal"
+            ? "运行正常"
+            : data.status === "yellow"
+              ? "黄色预警中"
+              : "红色预警-限流中";
+
+        const totalCard = document.getElementById("islandTotalCard");
+        totalCard.className =
+          "stat-card" + (data.status !== "normal" ? " " + data.status : "");
+      }
+
+      function renderZoneCards(zones) {
+        const container = document.getElementById("zoneCards");
+        container.innerHTML = zones
+          .map((z) => {
+            const ratio = Math.min(
+              100,
+              (z.current_count / z.max_instant) * 100,
+            );
+            return `
+      <div class="zone-card ${z.status}">
+        <div class="zone-name">${z.name}</div>
+        <div class="zone-type">${z.type} · ${z.description || ""}</div>
+        <div class="count-row">
+          <span class="current-count">${z.current_count}</span>
+          <span class="max-count">/ ${z.max_instant}人</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: ${ratio}%"></div>
+        </div>
+        <div class="zone-footer">
+          <span>今日累计: ${z.daily_count}人</span>
+          <span class="status-badge ${z.status}">
+            ${z.status === "normal" ? "正常" : z.status === "yellow" ? "黄色预警" : "红色限流"}
+          </span>
+        </div>
+      </div>
+    `;
+          })
+          .join("");
+
+        const yellowCount = zones.filter((z) => z.status === "yellow").length;
+        const redCount = zones.filter((z) => z.status === "red").length;
+        document.getElementById("yellowAlertCount").textContent = yellowCount;
+        document.getElementById("redAlertCount").textContent = redCount;
+
+        const zoneSelect = document.getElementById("cmdZone");
+        if (zoneSelect.options.length <= 1) {
+          zones.forEach((z) => {
+            const opt = document.createElement("option");
+            opt.value = z.id;
+            opt.textContent = z.name;
+            zoneSelect.appendChild(opt);
+          });
+        }
+      }
+
+      async function renderFlowCurve() {
+        const data = await fetchJSON("/api/passenger-flow/curve");
+        const labels = [];
+        const datasets = [];
+        const colors = [
+          "#40a9ff",
+          "#52c41a",
+          "#faad14",
+          "#ff4d4f",
+          "#722ed1",
+          "#13c2c2",
+        ];
+        let idx = 0;
+
+        for (const [zid, zdata] of Object.entries(data.zones)) {
+          if (zdata.flows.length === 0) continue;
+          if (labels.length === 0) {
+            zdata.flows.forEach((f) => labels.push(f.time_slot.split("-")[0]));
+          }
+          if (state.currentCurve === "enter") {
+            datasets.push({
+              label: zdata.name + " 入园",
+              data: zdata.flows.map((f) => f.enter_sum),
+              borderColor: colors[idx % colors.length],
+              backgroundColor: colors[idx % colors.length] + "20",
+              tension: 0.3,
+              fill: true,
+            });
+          } else {
+            let cum = 0;
+            datasets.push({
+              label: zdata.name + " 在园",
+              data: zdata.flows.map((f) => {
+                cum += f.enter_sum - f.exit_sum;
+                return Math.max(0, cum);
+              }),
+              borderColor: colors[idx % colors.length],
+              backgroundColor: colors[idx % colors.length] + "20",
+              tension: 0.3,
+              fill: false,
+            });
+          }
+          idx++;
+        }
+
+        const ctx = document.getElementById("flowCurveChart").getContext("2d");
+        if (state.flowCurveChart) state.flowCurveChart.destroy();
+        state.flowCurveChart = new Chart(ctx, {
+          type: "line",
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: "#8c9bb5", font: { size: 11 } } },
+            },
+            scales: {
+              x: {
+                ticks: { color: "#8c9bb5" },
+                grid: { color: "rgba(64,158,255,0.1)" },
+              },
+              y: {
+                ticks: { color: "#8c9bb5" },
+                grid: { color: "rgba(64,158,255,0.1)" },
+              },
+            },
+          },
+        });
+      }
+
+      async function renderAlerts() {
+        const url =
+          state.currentAlert === "active"
+            ? "/api/alerts?resolved=false"
+            : "/api/alerts";
+        const alerts = await fetchJSON(url);
+        const container = document.getElementById("alertList");
+        if (alerts.length === 0) {
+          container.innerHTML =
+            '<div style="text-align:center; color:#52c41a; padding:30px 0;">✅ 暂无预警信息</div>';
+          return;
+        }
+        container.innerHTML = alerts
+          .map(
+            (a) => `
+    <div class="alert-item ${a.alert_level} ${a.is_resolved ? "resolved" : ""}">
+      <div class="alert-head">
+        <span class="alert-level ${a.alert_level}">
+          ${a.alert_level === "red" ? "🔴 红色预警" : "🟡 黄色预警"}
+        </span>
+        <span class="alert-time">${new Date(a.triggered_at).toLocaleTimeString("zh-CN")}</span>
+      </div>
+      <div class="alert-msg">${a.message}</div>
+      <div class="alert-zone">📍 ${a.zone_name || "全岛"} · ${a.zone_type || ""}</div>
+      ${!a.is_resolved ? `<button class="resolve-btn" onclick="resolveAlert(${a.id})">标记处理完成</button>` : ""}
+    </div>
+  `,
+          )
+          .join("");
+      }
+
+      async function resolveAlert(id) {
+        await fetch(`/api/alerts/${id}/resolve`, { method: "POST" });
+        renderAlerts();
+        loadAll();
+      }
+      window.resolveAlert = resolveAlert;
+
+      async function renderCommands() {
+        const commands = await fetchJSON("/api/control-commands");
+        const container = document.getElementById("commandList");
+        container.innerHTML = commands
+          .map(
+            (c) => `
+    <div class="command-item ${c.is_acknowledged ? "acked" : ""}">
+      <div class="cmd-head">
+        <span class="cmd-type">${
+          c.command_type === "diversion"
+            ? "疏导分流"
+            : c.command_type === "restriction"
+              ? "入口限流"
+              : c.command_type === "evacuation"
+                ? "紧急疏散"
+                : "信息发布"
+        }</span>
+        <span style="color:#8c9bb5;">${c.zone_name || "全岛"}</span>
+      </div>
+      <div class="cmd-content">${c.content}</div>
+      ${
+        c.is_acknowledged
+          ? `
+        <div class="cmd-result">
+          ✓ 已回执 · 执行人: ${c.executor}<br>
+          执行结果: ${c.execution_result}
+        </div>
+      `
+          : `
+        <div class="ack-form">
+          <input type="text" placeholder="执行人" id="ack-exec-${c.id}">
+          <input type="text" placeholder="执行结果" id="ack-res-${c.id}">
+          <button onclick="ackCommand(${c.id})">提交回执</button>
+        </div>
+      `
+      }
+    </div>
+  `,
+          )
+          .join("");
+      }
+
+      async function ackCommand(id) {
+        const executor = document.getElementById("ack-exec-" + id).value;
+        const execution_result = document.getElementById("ack-res-" + id).value;
+        if (!execution_result) return alert("请填写执行结果");
+        await fetch(`/api/control-commands/${id}/acknowledge`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ executor, execution_result }),
+        });
+        renderCommands();
+      }
+      window.ackCommand = ackCommand;
+
+      document
+        .getElementById("sendCmdBtn")
+        .addEventListener("click", async () => {
+          const zone_id = document.getElementById("cmdZone").value;
+          const command_type = document.getElementById("cmdType").value;
+          const content = document.getElementById("cmdContent").value;
+          if (!content) return alert("请输入指令内容");
+          await fetch("/api/control-commands", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              zone_id: zone_id || null,
+              command_type,
+              content,
+            }),
+          });
+          document.getElementById("cmdContent").value = "";
+          renderCommands();
+        });
+
+      async function renderAppointments() {
+        const [stats, list] = await Promise.all([
+          fetchJSON("/api/appointments/stats"),
+          fetchJSON("/api/appointments"),
+        ]);
+
+        if (stats.stats) {
+          document.getElementById("aptQuota").textContent =
+            stats.stats.total_quota;
+          document.getElementById("aptBooked").textContent =
+            stats.stats.booked_count;
+          const conv = Math.round(
+            (stats.stats.arrived_count / stats.stats.booked_count) * 100,
+          );
+          document.getElementById("aptConversion").textContent =
+            (conv || 0) + "%";
+          document.getElementById("aptProgress").style.width =
+            Math.min(
+              100,
+              (stats.stats.booked_count / stats.stats.total_quota) * 100,
+            ) + "%";
+        }
+
+        const container = document.getElementById("appointmentList");
+        const pendingList = list
+          .filter((a) => a.status !== "arrived")
+          .slice(0, 30);
+        container.innerHTML =
+          pendingList
+            .map(
+              (a) => `
+    <div class="appointment-item ${a.status}">
+      <div class="apt-info">
+        <span class="apt-slot">${a.time_slot}</span>
+        <span class="apt-name">${a.visitor_name}</span>
+        <span class="apt-count">${a.count}人 ${a.status === "queued" ? `· 候补#${a.queue_position}` : ""}</span>
+      </div>
+      ${a.status === "pending" ? `<button class="arrive-btn" onclick="markArrived(${a.id})">签到到岛</button>` : ""}
+      ${a.status === "queued" ? '<span class="status-badge yellow">候补排队</span>' : ""}
+    </div>
+  `,
+            )
+            .join("") ||
+          '<div style="text-align:center; color:#8c9bb5; padding:20px;">暂无待处理预约</div>';
+      }
+
+      async function markArrived(id) {
+        await fetch(`/api/appointments/${id}/arrive`, { method: "POST" });
+        renderAppointments();
+      }
+      window.markArrived = markArrived;
+
+      async function renderStatistics() {
+        const data = await fetchJSON("/api/statistics");
+
+        const totalAlerts = (data.alerts_by_level || []).reduce(
+          (s, a) => s + a.cnt,
+          0,
+        );
+        const totalRestriction = data.zones.reduce(
+          (s, z) => s + z.restriction_minutes,
+          0,
+        );
+
+        document.getElementById("statsGrid").innerHTML = `
+    <div class="mini-stat">
+      <div class="ms-label">总预警次数</div>
+      <div class="ms-value">${totalAlerts}</div>
+    </div>
+    <div class="mini-stat">
+      <div class="ms-label">累计限流时长</div>
+      <div class="ms-value">${totalRestriction}分</div>
+    </div>
+    <div class="mini-stat">
+      <div class="ms-label">预约转化率</div>
+      <div class="ms-value">${data.appointment ? (data.appointment.conversion_rate * 100).toFixed(1) : 0}%</div>
+    </div>
+  `;
+
+        const ctx = document.getElementById("statsChart").getContext("2d");
+        if (state.statsChart) state.statsChart.destroy();
+        state.statsChart = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: data.zones.map((z) => z.name),
+            datasets: [
+              {
+                label: "预警次数",
+                data: data.zones.map((z) => z.alert_count),
+                backgroundColor: "rgba(255, 77, 79, 0.6)",
+                borderRadius: 4,
+              },
+              {
+                label: "限流时长(分钟)",
+                data: data.zones.map((z) => z.restriction_minutes),
+                backgroundColor: "rgba(250, 173, 20, 0.6)",
+                borderRadius: 4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: "#8c9bb5", font: { size: 11 } } },
+            },
+            scales: {
+              x: {
+                ticks: { color: "#8c9bb5", font: { size: 10 } },
+                grid: { color: "rgba(64,158,255,0.1)" },
+              },
+              y: {
+                ticks: { color: "#8c9bb5" },
+                grid: { color: "rgba(64,158,255,0.1)" },
+              },
+            },
+          },
+        });
+      }
+
+      document.getElementById("curveTabs").addEventListener("click", (e) => {
+        if (!e.target.classList.contains("tab")) return;
+        document
+          .querySelectorAll("#curveTabs .tab")
+          .forEach((t) => t.classList.remove("active"));
+        e.target.classList.add("active");
+        state.currentCurve = e.target.dataset.curve;
+        renderFlowCurve();
+      });
+
+      document.getElementById("alertTabs").addEventListener("click", (e) => {
+        if (!e.target.classList.contains("tab")) return;
+        document
+          .querySelectorAll("#alertTabs .tab")
+          .forEach((t) => t.classList.remove("active"));
+        e.target.classList.add("active");
+        state.currentAlert = e.target.dataset.alert;
+        renderAlerts();
+      });
+
+      async function loadAll() {
+        const island = await fetchJSON("/api/island/status");
+        renderIslandStatus(island);
+        renderZoneCards(island.zones);
+      }
+
+      loadAll();
+      renderFlowCurve();
+      renderAlerts();
+      renderCommands();
+      renderAppointments();
+      renderStatistics();
+
+      setInterval(loadAll, 10000);
+      setInterval(renderAlerts, 15000);
+    </script>
+  </body>
+</html>

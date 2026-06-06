@@ -1,0 +1,15 @@
+{
+  "name": "island-passenger-flow-monitor",
+  "version": "1.0.0",
+  "description": "海岛客流动态监测和预警调控系统",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "init": "node init-data.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.0"
+  }
+}
