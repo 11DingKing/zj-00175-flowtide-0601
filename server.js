@@ -18,11 +18,16 @@ function calcStatus(current, maxInstant) {
 }
 
 function updateIslandTotal() {
-  const zones = db.prepare("SELECT current_count FROM zone_status").all();
+  const zones = db
+    .prepare("SELECT current_count, daily_count FROM zone_status")
+    .all();
   const total = zones.reduce((s, z) => s + z.current_count, 0);
   const daily = zones.reduce((s, z) => s + z.daily_count, 0);
   const allZones = db
-    .prepare("SELECT current_count, max_instant FROM zone_status")
+    .prepare(
+      `SELECT zs.current_count, z.max_instant
+     FROM zone_status zs JOIN zones z ON z.id = zs.zone_id`,
+    )
     .all();
   const maxRatio = allZones.length
     ? Math.max(...allZones.map((z) => z.current_count / z.max_instant))
@@ -34,6 +39,73 @@ function updateIslandTotal() {
     "UPDATE island_status SET total_on_island = ?, daily_total = ?, status = ?, last_updated = CURRENT_TIMESTAMP WHERE id = 1",
   ).run(total, daily, status);
   return { total, daily, status };
+}
+
+function getTotalDailyQuota() {
+  const rows = db.prepare("SELECT max_daily FROM zones").all();
+  return rows.reduce((s, r) => s + r.max_daily, 0);
+}
+
+function getConfirmedBookedCount(date) {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(count), 0) as cnt FROM appointments
+     WHERE date = ? AND status != 'queued'`,
+    )
+    .get(date);
+  return row.cnt;
+}
+
+function isIslandOrPierRestricted() {
+  const island = db
+    .prepare("SELECT status FROM island_status WHERE id = 1")
+    .get();
+  if (island && island.status === "red") return true;
+  const pier = db
+    .prepare(
+      `SELECT zs.status FROM zone_status zs
+     JOIN zones z ON z.id = zs.zone_id
+     WHERE z.type = '码头'`,
+    )
+    .get();
+  if (pier && pier.status === "red") return true;
+  return false;
+}
+
+function recoverQueuedAppointments() {
+  if (isIslandOrPierRestricted()) return 0;
+  const date = today();
+  let stats = db
+    .prepare("SELECT * FROM daily_appointment_stats WHERE date = ?")
+    .get(date);
+  if (!stats) return 0;
+
+  const quota = stats.total_quota;
+  let recovered = 0;
+  const queuedList = db
+    .prepare(
+      `SELECT * FROM appointments WHERE date = ? AND status = 'queued'
+     ORDER BY queue_position ASC, id ASC`,
+    )
+    .all(date);
+
+  for (const apt of queuedList) {
+    if (isIslandOrPierRestricted()) break;
+    const currentBooked = getConfirmedBookedCount(date);
+    if (currentBooked + apt.count > quota) break;
+    db.prepare(
+      `UPDATE appointments SET status = 'pending', queue_position = NULL WHERE id = ?`,
+    ).run(apt.id);
+    recovered += apt.count;
+  }
+
+  if (recovered > 0) {
+    const newBooked = getConfirmedBookedCount(date);
+    db.prepare(
+      "UPDATE daily_appointment_stats SET booked_count = ? WHERE date = ?",
+    ).run(newBooked, date);
+  }
+  return recovered;
 }
 
 function checkAndCreateAlert(zoneId, oldStatus, newStatus) {
@@ -74,7 +146,62 @@ function checkAndCreateAlert(zoneId, oldStatus, newStatus) {
       duration_minutes = CAST((julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 24 * 60 AS INTEGER)
       WHERE zone_id = ? AND ended_at IS NULL`,
     ).run(zoneId);
+    updateIslandTotal();
+    recoverQueuedAppointments();
   }
+}
+
+function autoArriveAppointments(zoneId, timeSlot, date, enterCount) {
+  if (enterCount <= 0) return 0;
+  let remaining = enterCount;
+  let arrivedTotal = 0;
+
+  const candidates = db
+    .prepare(
+      `SELECT * FROM appointments
+     WHERE date = ? AND status IN ('pending', 'queued')
+     ORDER BY CASE WHEN time_slot = ? THEN 0 ELSE 1 END,
+              status = 'pending' DESC,
+              queue_position ASC, id ASC`,
+    )
+    .all(date, timeSlot);
+
+  for (const apt of candidates) {
+    if (remaining <= 0) break;
+    const take = Math.min(apt.count, remaining);
+    if (take === apt.count) {
+      db.prepare(
+        `UPDATE appointments SET status = 'arrived', arrived_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      ).run(apt.id);
+    } else {
+      db.prepare(`UPDATE appointments SET count = count - ? WHERE id = ?`).run(
+        take,
+        apt.id,
+      );
+      db.prepare(
+        `INSERT INTO appointments (time_slot, date, count, status, visitor_name, visitor_phone, queue_position, arrived_at)
+       VALUES (?, ?, ?, 'arrived', ?, ?, ?, CURRENT_TIMESTAMP)`,
+      ).run(
+        apt.time_slot,
+        apt.date,
+        take,
+        apt.visitor_name,
+        apt.visitor_phone,
+        apt.queue_position,
+      );
+    }
+    arrivedTotal += take;
+    remaining -= take;
+  }
+
+  if (arrivedTotal > 0) {
+    db.prepare(
+      `UPDATE daily_appointment_stats SET arrived_count = arrived_count + ?,
+       booked_count = (SELECT COALESCE(SUM(count),0) FROM appointments WHERE date = ? AND status != 'queued')
+       WHERE date = ?`,
+    ).run(arrivedTotal, date, date);
+  }
+  return arrivedTotal;
 }
 
 app.get("/api/zones", (req, res) => {
@@ -125,10 +252,11 @@ app.post("/api/passenger-flow/report", (req, res) => {
   const zone = db.prepare("SELECT * FROM zones WHERE id = ?").get(zone_id);
   if (!zone) return res.status(404).json({ error: "片区不存在" });
 
+  const date = today();
   db.prepare(
     `INSERT INTO passenger_flow (zone_id, time_slot, date, enter_count, exit_count)
     VALUES (?, ?, ?, ?, ?)`,
-  ).run(zone_id, time_slot, today(), enter_count, exit_count);
+  ).run(zone_id, time_slot, date, enter_count, exit_count);
 
   const current = db
     .prepare("SELECT * FROM zone_status WHERE zone_id = ?")
@@ -154,12 +282,15 @@ app.post("/api/passenger-flow/report", (req, res) => {
   checkAndCreateAlert(zone_id, oldStatus, newStatus);
   const island = updateIslandTotal();
 
+  const arrived = autoArriveAppointments(zone_id, time_slot, date, enter_count);
+
   res.json({
     zone_id,
     current_count: Math.max(0, newCurrent),
     daily_count: newDaily,
     status: newStatus,
     island_total: island.total,
+    auto_arrived: arrived,
   });
 });
 
@@ -211,20 +342,45 @@ app.post("/api/alerts/:id/resolve", (req, res) => {
 
 app.get("/api/appointments/stats", (req, res) => {
   const { date = today() } = req.query;
-  const stats = db
+  const sums = db
+    .prepare(
+      `SELECT
+        COALESCE(SUM(CASE WHEN status != 'queued' THEN count ELSE 0 END), 0) as booked,
+        COALESCE(SUM(CASE WHEN status = 'arrived' THEN count ELSE 0 END), 0) as arrived
+      FROM appointments WHERE date = ?`,
+    )
+    .get(date);
+  let stats = db
     .prepare("SELECT * FROM daily_appointment_stats WHERE date = ?")
     .get(date);
+  const quota = stats ? stats.total_quota : getTotalDailyQuota();
+  const finalStats = {
+    date,
+    total_quota: quota,
+    booked_count: sums.booked,
+    arrived_count: sums.arrived,
+  };
+  if (stats) {
+    db.prepare(
+      "UPDATE daily_appointment_stats SET booked_count = ?, arrived_count = ? WHERE date = ?",
+    ).run(sums.booked, sums.arrived, date);
+  } else {
+    db.prepare(
+      "INSERT INTO daily_appointment_stats (date, total_quota, booked_count, arrived_count) VALUES (?, ?, ?, ?)",
+    ).run(date, quota, sums.booked, sums.arrived);
+  }
   const bySlot = db
     .prepare(
       `
     SELECT time_slot, SUM(count) as total,
            SUM(CASE WHEN status = 'arrived' THEN count ELSE 0 END) as arrived,
-           SUM(CASE WHEN status = 'pending' THEN count ELSE 0 END) as pending
+           SUM(CASE WHEN status = 'pending' THEN count ELSE 0 END) as pending,
+           SUM(CASE WHEN status = 'queued' THEN count ELSE 0 END) as queued
     FROM appointments WHERE date = ? GROUP BY time_slot ORDER BY time_slot
   `,
     )
     .all(date);
-  res.json({ date, stats, by_slot: bySlot });
+  res.json({ date, stats: finalStats, by_slot: bySlot });
 });
 
 app.get("/api/appointments", (req, res) => {
@@ -250,19 +406,17 @@ app.post("/api/appointments", (req, res) => {
     .prepare("SELECT * FROM daily_appointment_stats WHERE date = ?")
     .get(date);
   if (!stats) {
-    const quota = 5000;
+    const quota = getTotalDailyQuota();
     db.prepare(
       "INSERT INTO daily_appointment_stats (date, total_quota, booked_count, arrived_count) VALUES (?, ?, 0, 0)",
     ).run(date, quota);
     stats = { total_quota: quota, booked_count: 0 };
   }
 
-  const island = db
-    .prepare("SELECT status FROM island_status WHERE id = 1")
-    .get();
-  const isRestricted = island && island.status === "red";
+  const isRestricted = isIslandOrPierRestricted();
+  const confirmedBooked = getConfirmedBookedCount(date);
 
-  if (stats.booked_count + count > stats.total_quota) {
+  if (confirmedBooked + count > stats.total_quota) {
     return res
       .status(400)
       .json({ error: "今日预约名额已满，已停止放号", code: "QUOTA_FULL" });
@@ -273,9 +427,9 @@ app.post("/api/appointments", (req, res) => {
   if (isRestricted) {
     const pendingCount = db
       .prepare(
-        "SELECT COUNT(*) as cnt FROM appointments WHERE status = 'queued'",
+        "SELECT COUNT(*) as cnt FROM appointments WHERE date = ? AND status = 'queued'",
       )
-      .get().cnt;
+      .get(date).cnt;
     queuePosition = pendingCount + 1;
     appointmentStatus = "queued";
   }
@@ -295,9 +449,15 @@ app.post("/api/appointments", (req, res) => {
       queuePosition,
     );
 
-  db.prepare(
-    "UPDATE daily_appointment_stats SET booked_count = booked_count + ? WHERE date = ?",
-  ).run(count, date);
+  if (appointmentStatus !== "queued") {
+    db.prepare(
+      "UPDATE daily_appointment_stats SET booked_count = booked_count + ? WHERE date = ?",
+    ).run(count, date);
+  } else {
+    db.prepare(
+      "UPDATE daily_appointment_stats SET booked_count = ? WHERE date = ?",
+    ).run(confirmedBooked, date);
+  }
 
   res.json({
     id: info.lastInsertRowid,
@@ -313,12 +473,24 @@ app.post("/api/appointments/:id/arrive", (req, res) => {
     .prepare("SELECT * FROM appointments WHERE id = ?")
     .get(req.params.id);
   if (!apt) return res.status(404).json({ error: "预约不存在" });
+  if (apt.status === "arrived")
+    return res.status(400).json({ error: "预约已签到" });
+  const wasQueued = apt.status === "queued";
   db.prepare(
     `UPDATE appointments SET status = 'arrived', arrived_at = CURRENT_TIMESTAMP WHERE id = ?`,
   ).run(req.params.id);
-  db.prepare(
-    "UPDATE daily_appointment_stats SET arrived_count = arrived_count + ? WHERE date = ?",
-  ).run(apt.count, apt.date);
+  if (wasQueued) {
+    db.prepare(
+      `UPDATE daily_appointment_stats SET
+         arrived_count = arrived_count + ?,
+         booked_count = (SELECT COALESCE(SUM(count),0) FROM appointments WHERE date = ? AND status != 'queued')
+       WHERE date = ?`,
+    ).run(apt.count, apt.date, apt.date);
+  } else {
+    db.prepare(
+      "UPDATE daily_appointment_stats SET arrived_count = arrived_count + ? WHERE date = ?",
+    ).run(apt.count, apt.date);
+  }
   res.json({ success: true });
 });
 
@@ -401,12 +573,37 @@ app.get("/api/statistics", (req, res) => {
     });
   }
 
-  const aptStats = db
+  const aptSums = db
+    .prepare(
+      `SELECT
+        COALESCE(SUM(CASE WHEN status != 'queued' THEN count ELSE 0 END), 0) as booked_count,
+        COALESCE(SUM(CASE WHEN status = 'arrived' THEN count ELSE 0 END), 0) as arrived_count
+      FROM appointments WHERE date = ?`,
+    )
+    .get(date);
+  const rawStats = db
     .prepare("SELECT * FROM daily_appointment_stats WHERE date = ?")
     .get(date);
+  const total_quota = rawStats ? rawStats.total_quota : getTotalDailyQuota();
+  const aptStats = {
+    date,
+    total_quota,
+    booked_count: aptSums.booked_count,
+    arrived_count: aptSums.arrived_count,
+  };
+  if (rawStats) {
+    db.prepare(
+      "UPDATE daily_appointment_stats SET booked_count = ?, arrived_count = ? WHERE date = ?",
+    ).run(aptSums.booked_count, aptSums.arrived_count, date);
+  } else {
+    db.prepare(
+      "INSERT INTO daily_appointment_stats (date, total_quota, booked_count, arrived_count) VALUES (?, ?, ?, ?)",
+    ).run(date, total_quota, aptSums.booked_count, aptSums.arrived_count);
+  }
   const conversionRate =
-    aptStats && aptStats.booked_count > 0
-      ? Math.round((aptStats.arrived_count / aptStats.booked_count) * 100) / 100
+    aptStats.booked_count > 0
+      ? Math.round((aptStats.arrived_count / aptStats.booked_count) * 10000) /
+        10000
       : 0;
 
   const totalAlerts = db
@@ -419,9 +616,7 @@ app.get("/api/statistics", (req, res) => {
   res.json({
     date,
     zones: zoneStats,
-    appointment: aptStats
-      ? { ...aptStats, conversion_rate: conversionRate }
-      : null,
+    appointment: { ...aptStats, conversion_rate: conversionRate },
     alerts_by_level: totalAlerts,
   });
 });

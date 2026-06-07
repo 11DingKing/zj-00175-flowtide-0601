@@ -164,8 +164,10 @@ function seedAppointments(db) {
   });
   tx(appointments);
 
-  const dailyQuota = 5000;
-  const bookedCount = appointments.reduce((sum, a) => sum + a.count, 0);
+  const dailyQuota = zones.reduce((s, z) => s + z.max_daily, 0);
+  const bookedCount = appointments
+    .filter((a) => a.status !== "queued")
+    .reduce((sum, a) => sum + a.count, 0);
   const arrivedCount = appointments
     .filter((a) => a.status === "arrived")
     .reduce((sum, a) => sum + a.count, 0);
