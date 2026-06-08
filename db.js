@@ -95,6 +95,7 @@ function initSchema() {
       zone_id TEXT,
       command_type TEXT NOT NULL,
       content TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
       issued_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       executor TEXT,
       acknowledged_at DATETIME,
@@ -194,5 +195,22 @@ function initSchema() {
 }
 
 initSchema();
+
+function migrateSchema() {
+  try {
+    const cols = db
+      .prepare("PRAGMA table_info(control_commands)")
+      .all()
+      .map((c) => c.name);
+    if (!cols.includes("status")) {
+      db.exec(
+        "ALTER TABLE control_commands ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'",
+      );
+    }
+  } catch (e) {
+    console.warn("控制指令表迁移跳过:", e.message);
+  }
+}
+migrateSchema();
 
 module.exports = db;

@@ -11,10 +11,33 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const today = () => new Date().toISOString().split("T")[0];
 
+function getSlotStartHour(slot) {
+  if (!slot || typeof slot !== "string") return 0;
+  const m = slot.match(/^(\d{1,2}):/);
+  return m ? parseInt(m[1], 10) : 0;
+}
+
+function sortTimeSlots(slots) {
+  return [...slots].sort((a, b) => {
+    const ha = getSlotStartHour(a);
+    const hb = getSlotStartHour(b);
+    const aEndMatch = a && a.match(/-(\d{1,2}):/);
+    const bEndMatch = b && b.match(/-(\d{1,2}):/);
+    const aEnd = aEndMatch ? parseInt(aEndMatch[1], 10) : ha + 1;
+    const bEnd = bEndMatch ? parseInt(bEndMatch[1], 10) : hb + 1;
+    const aCross = aEnd < ha;
+    const bCross = bEnd < hb;
+    const baseA = aCross ? ha + 24 : ha;
+    const baseB = bCross ? hb + 24 : hb;
+    return baseA - baseB;
+  });
+}
+
 function calcStatus(current, maxInstant) {
-  const ratio = current / maxInstant;
-  if (ratio >= 1.0) return "red";
-  if (ratio >= 0.8) return "yellow";
+  if (maxInstant <= 0) return "normal";
+  const cur = Math.max(0, Math.floor(current));
+  if (cur * 10 >= maxInstant * 10) return "red";
+  if (cur * 10 >= maxInstant * 8) return "yellow";
   return "normal";
 }
 
@@ -30,12 +53,19 @@ function updateIslandTotal() {
      FROM zone_status zs JOIN zones z ON z.id = zs.zone_id`,
     )
     .all();
-  const maxRatio = allZones.length
-    ? Math.max(...allZones.map((z) => z.current_count / z.max_instant))
-    : 0;
   let status = "normal";
-  if (maxRatio >= 1.0) status = "red";
-  else if (maxRatio >= 0.8) status = "yellow";
+  for (const z of allZones) {
+    if (z.max_instant > 0) {
+      const cur = Math.max(0, Math.floor(z.current_count));
+      if (cur * 10 >= z.max_instant * 10) {
+        status = "red";
+        break;
+      }
+      if (cur * 10 >= z.max_instant * 8) {
+        status = "yellow";
+      }
+    }
+  }
   db.prepare(
     "UPDATE island_status SET total_on_island = ?, daily_total = ?, status = ?, last_updated = CURRENT_TIMESTAMP WHERE id = 1",
   ).run(total, daily, status);
@@ -254,40 +284,51 @@ app.post("/api/passenger-flow/report", (req, res) => {
   if (!zone) return res.status(404).json({ error: "片区不存在" });
 
   const date = today();
+  const safeEnter = Math.max(0, parseInt(enter_count) || 0);
+  const safeExit = Math.max(0, parseInt(exit_count) || 0);
+
   db.prepare(
     `INSERT INTO passenger_flow (zone_id, time_slot, date, enter_count, exit_count)
     VALUES (?, ?, ?, ?, ?)`,
-  ).run(zone_id, time_slot, date, enter_count, exit_count);
+  ).run(zone_id, time_slot, date, safeEnter, safeExit);
 
   const current = db
     .prepare("SELECT * FROM zone_status WHERE zone_id = ?")
     .get(zone_id);
   const oldStatus = current ? current.status : "normal";
-  const newCurrent =
-    (current ? current.current_count : 0) + enter_count - exit_count;
-  const newDaily = (current ? current.daily_count : 0) + enter_count;
-  const newStatus = calcStatus(Math.max(0, newCurrent), zone.max_instant);
+
+  const flowSum = db
+    .prepare(
+      `SELECT COALESCE(SUM(enter_count), 0) as total_enter,
+              COALESCE(SUM(exit_count), 0) as total_exit
+       FROM passenger_flow WHERE zone_id = ? AND date = ?`,
+    )
+    .get(zone_id, date);
+
+  const newDaily = flowSum.total_enter;
+  const newCurrent = Math.max(0, flowSum.total_enter - flowSum.total_exit);
+  const newStatus = calcStatus(newCurrent, zone.max_instant);
 
   if (current) {
     db.prepare(
       `UPDATE zone_status SET current_count = ?, daily_count = ?, status = ?, last_updated = CURRENT_TIMESTAMP
       WHERE zone_id = ?`,
-    ).run(Math.max(0, newCurrent), newDaily, newStatus, zone_id);
+    ).run(newCurrent, newDaily, newStatus, zone_id);
   } else {
     db.prepare(
       `INSERT INTO zone_status (zone_id, current_count, daily_count, status)
       VALUES (?, ?, ?, ?)`,
-    ).run(zone_id, Math.max(0, newCurrent), newDaily, newStatus);
+    ).run(zone_id, newCurrent, newDaily, newStatus);
   }
 
   checkAndCreateAlert(zone_id, oldStatus, newStatus);
   const island = updateIslandTotal();
 
-  const arrived = autoArriveAppointments(zone_id, time_slot, date, enter_count);
+  const arrived = autoArriveAppointments(zone_id, time_slot, date, safeEnter);
 
   res.json({
     zone_id,
-    current_count: Math.max(0, newCurrent),
+    current_count: newCurrent,
     daily_count: newDaily,
     status: newStatus,
     island_total: island.total,
@@ -305,11 +346,24 @@ app.get("/api/passenger-flow/curve", (req, res) => {
         `
       SELECT time_slot, SUM(enter_count) as enter_sum, SUM(exit_count) as exit_sum
       FROM passenger_flow WHERE zone_id = ? AND date = ?
-      GROUP BY time_slot ORDER BY time_slot
+      GROUP BY time_slot
     `,
       )
       .all(z.id, date);
-    result[z.id] = { name: z.name, flows };
+    const sortedFlows = flows.sort((a, b) => {
+      const ha = getSlotStartHour(a.time_slot);
+      const hb = getSlotStartHour(b.time_slot);
+      const aEndMatch = a.time_slot && a.time_slot.match(/-(\d{1,2}):/);
+      const bEndMatch = b.time_slot && b.time_slot.match(/-(\d{1,2}):/);
+      const aEnd = aEndMatch ? parseInt(aEndMatch[1], 10) : ha + 1;
+      const bEnd = bEndMatch ? parseInt(bEndMatch[1], 10) : hb + 1;
+      const aCross = aEnd < ha;
+      const bCross = bEnd < hb;
+      const baseA = aCross ? ha + 24 : ha;
+      const baseB = bCross ? hb + 24 : hb;
+      return baseA - baseB;
+    });
+    result[z.id] = { name: z.name, flows: sortedFlows };
   }
   res.json({ date, zones: result });
 });
@@ -605,8 +659,8 @@ app.post("/api/control-commands", (req, res) => {
     return res.status(400).json({ error: "缺少必要参数" });
   const info = db
     .prepare(
-      `INSERT INTO control_commands (zone_id, command_type, content)
-    VALUES (?, ?, ?)`,
+      `INSERT INTO control_commands (zone_id, command_type, content, status)
+    VALUES (?, ?, ?, 'pending')`,
     )
     .run(zone_id || null, command_type, content);
   const cmd = db
@@ -622,7 +676,7 @@ app.post("/api/control-commands/:id/acknowledge", (req, res) => {
     .get(req.params.id);
   if (!cmd) return res.status(404).json({ error: "指令不存在" });
   db.prepare(
-    `UPDATE control_commands SET executor = ?, execution_result = ?, acknowledged_at = CURRENT_TIMESTAMP, is_acknowledged = 1
+    `UPDATE control_commands SET executor = ?, execution_result = ?, acknowledged_at = CURRENT_TIMESTAMP, is_acknowledged = 1, status = 'handled'
     WHERE id = ?`,
   ).run(executor || "", execution_result || "", req.params.id);
   res.json({ success: true });
@@ -637,9 +691,22 @@ app.get("/api/statistics", (req, res) => {
     const flow = db
       .prepare(
         `SELECT time_slot, SUM(enter_count) as enter_sum FROM passenger_flow
-      WHERE zone_id = ? AND date = ? GROUP BY time_slot ORDER BY time_slot`,
+      WHERE zone_id = ? AND date = ? GROUP BY time_slot`,
       )
       .all(z.id, date);
+    const sortedFlow = flow.sort((a, b) => {
+      const ha = getSlotStartHour(a.time_slot);
+      const hb = getSlotStartHour(b.time_slot);
+      const aEndMatch = a.time_slot && a.time_slot.match(/-(\d{1,2}):/);
+      const bEndMatch = b.time_slot && b.time_slot.match(/-(\d{1,2}):/);
+      const aEnd = aEndMatch ? parseInt(aEndMatch[1], 10) : ha + 1;
+      const bEnd = bEndMatch ? parseInt(bEndMatch[1], 10) : hb + 1;
+      const aCross = aEnd < ha;
+      const bCross = bEnd < hb;
+      const baseA = aCross ? ha + 24 : ha;
+      const baseB = bCross ? hb + 24 : hb;
+      return baseA - baseB;
+    });
     const alerts = db
       .prepare(
         `SELECT COUNT(*) as cnt FROM alerts WHERE zone_id = ?
@@ -659,7 +726,7 @@ app.get("/api/statistics", (req, res) => {
       id: z.id,
       name: z.name,
       max_instant: z.max_instant,
-      flow_curve: flow,
+      flow_curve: sortedFlow,
       alert_count: alerts,
       restriction_minutes: restrictions,
     });

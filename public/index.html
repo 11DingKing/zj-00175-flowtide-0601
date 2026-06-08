@@ -1145,6 +1145,28 @@
         }
       }
 
+      function getSlotStartHour(slot) {
+        if (!slot || typeof slot !== "string") return 0;
+        const m = slot.match(/^(\d{1,2}):/);
+        return m ? parseInt(m[1], 10) : 0;
+      }
+
+      function sortFlowsByTime(flows) {
+        return [...flows].sort((a, b) => {
+          const ha = getSlotStartHour(a.time_slot);
+          const hb = getSlotStartHour(b.time_slot);
+          const aEndMatch = a.time_slot && a.time_slot.match(/-(\d{1,2}):/);
+          const bEndMatch = b.time_slot && b.time_slot.match(/-(\d{1,2}):/);
+          const aEnd = aEndMatch ? parseInt(aEndMatch[1], 10) : ha + 1;
+          const bEnd = bEndMatch ? parseInt(bEndMatch[1], 10) : hb + 1;
+          const aCross = aEnd < ha;
+          const bCross = bEnd < hb;
+          const baseA = aCross ? ha + 24 : ha;
+          const baseB = bCross ? hb + 24 : hb;
+          return baseA - baseB;
+        });
+      }
+
       async function renderFlowCurve() {
         const data = await fetchJSON("/api/passenger-flow/curve");
         const labels = [];
@@ -1161,13 +1183,14 @@
 
         for (const [zid, zdata] of Object.entries(data.zones)) {
           if (zdata.flows.length === 0) continue;
+          const sortedFlows = sortFlowsByTime(zdata.flows);
           if (labels.length === 0) {
-            zdata.flows.forEach((f) => labels.push(f.time_slot.split("-")[0]));
+            sortedFlows.forEach((f) => labels.push(f.time_slot.split("-")[0]));
           }
           if (state.currentCurve === "enter") {
             datasets.push({
               label: zdata.name + " 入园",
-              data: zdata.flows.map((f) => f.enter_sum),
+              data: sortedFlows.map((f) => f.enter_sum),
               borderColor: colors[idx % colors.length],
               backgroundColor: colors[idx % colors.length] + "20",
               tension: 0.3,
@@ -1177,7 +1200,7 @@
             let cum = 0;
             datasets.push({
               label: zdata.name + " 在园",
-              data: zdata.flows.map((f) => {
+              data: sortedFlows.map((f) => {
                 cum += f.enter_sum - f.exit_sum;
                 return Math.max(0, cum);
               }),
@@ -1257,9 +1280,12 @@
         const commands = await fetchJSON("/api/control-commands");
         const container = document.getElementById("commandList");
         container.innerHTML = commands
-          .map(
-            (c) => `
-    <div class="command-item ${c.is_acknowledged ? "acked" : ""}">
+          .map((c) => {
+            const isHandled = c.status === "handled" || c.is_acknowledged;
+            const statusText = isHandled ? "已处置" : "待执行";
+            const statusColor = isHandled ? "#52c41a" : "#faad14";
+            return `
+    <div class="command-item ${isHandled ? "acked" : ""}">
       <div class="cmd-head">
         <span class="cmd-type">${
           c.command_type === "diversion"
@@ -1273,8 +1299,12 @@
         <span style="color:#8c9bb5;">${c.zone_name || "全岛"}</span>
       </div>
       <div class="cmd-content">${c.content}</div>
+      <div style="font-size:11px; margin-bottom:6px;">
+        <span style="color:${statusColor}; font-weight:600;">● ${statusText}</span>
+        <span style="color:#8c9bb5; margin-left:8px;">下发时间: ${new Date(c.issued_at).toLocaleString("zh-CN")}</span>
+      </div>
       ${
-        c.is_acknowledged
+        isHandled
           ? `
         <div class="cmd-result">
           ✓ 已回执 · 执行人: ${c.executor}<br>
@@ -1290,8 +1320,8 @@
       `
       }
     </div>
-  `,
-          )
+  `;
+          })
           .join("");
       }
 
