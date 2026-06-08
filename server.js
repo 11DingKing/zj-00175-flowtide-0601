@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const db = require("./db");
+const peakShift = require("./peak-shift");
 
 const app = express();
 app.use(cors());
@@ -396,12 +397,83 @@ app.get("/api/appointments", (req, res) => {
   res.json(list);
 });
 
+app.get("/api/appointments/available-slots", (req, res) => {
+  const { date = today(), zone_id } = req.query;
+  peakShift.calcAllCongestion(date);
+  peakShift.calcAllSlotQuotaRules(date);
+  const rules = peakShift.getSlotQuotaRules(date, zone_id || null);
+  const congestion = peakShift.getCongestion(date, zone_id || null);
+  const merged = rules.map((r) => {
+    const c = congestion.find(
+      (x) => x.zone_id === r.zone_id && x.time_slot === r.time_slot,
+    );
+    const booked = peakShift.getSlotBookedCount(r.zone_id, date, r.time_slot);
+    return {
+      ...r,
+      congestion_index: c ? c.congestion_index : 0,
+      congestion_status: c ? c.status : "idle",
+      booked_count: booked,
+      remaining_quota: Math.max(0, r.final_quota - booked),
+    };
+  });
+  res.json({ date, zone_id: zone_id || null, slots: merged });
+});
+
 app.post("/api/appointments", (req, res) => {
-  const { time_slot, count, visitor_name, visitor_phone } = req.body;
+  const { time_slot, count, visitor_name, visitor_phone, zone_id } = req.body;
   if (!time_slot || !count)
     return res.status(400).json({ error: "缺少必要参数" });
 
   const date = today();
+  const useZoneId = zone_id || "pier";
+
+  peakShift.calcAllCongestion(date);
+  peakShift.calcAllSlotQuotaRules(date);
+
+  const remaining = peakShift.getSlotRemainingQuota(useZoneId, date, time_slot);
+  if (remaining < count) {
+    const congestionRow = db
+      .prepare(
+        "SELECT congestion_index FROM zone_slot_congestion WHERE zone_id = ? AND date = ? AND time_slot = ?",
+      )
+      .get(useZoneId, date, time_slot);
+    const ci = congestionRow ? congestionRow.congestion_index : 0;
+    const alternatives = [];
+    const adjacent = peakShift.getAdjacentSlots(time_slot, 3);
+    for (const s of adjacent) {
+      const altRemaining = peakShift.getSlotRemainingQuota(useZoneId, date, s);
+      const altCiRow = db
+        .prepare(
+          "SELECT congestion_index FROM zone_slot_congestion WHERE zone_id = ? AND date = ? AND time_slot = ?",
+        )
+        .get(useZoneId, date, s);
+      const altCi = altCiRow ? altCiRow.congestion_index : 0;
+      if (altRemaining >= count) {
+        const discount = peakShift.getDiscountForSlot(
+          useZoneId,
+          date,
+          s,
+          altCi,
+        );
+        alternatives.push({
+          time_slot: s,
+          remaining_quota: altRemaining,
+          congestion_index: altCi,
+          has_discount: discount.has_discount,
+          discount_rate: discount.discount_rate,
+          discount_desc: discount.discount_desc,
+        });
+      }
+    }
+    return res.status(400).json({
+      error: `该时段名额不足，剩余${remaining}个`,
+      code: "SLOT_QUOTA_FULL",
+      current_remaining: remaining,
+      current_congestion: ci,
+      alternative_slots: alternatives,
+    });
+  }
+
   let stats = db
     .prepare("SELECT * FROM daily_appointment_stats WHERE date = ?")
     .get(date);
@@ -422,6 +494,14 @@ app.post("/api/appointments", (req, res) => {
       .json({ error: "今日预约名额已满，已停止放号", code: "QUOTA_FULL" });
   }
 
+  const slotRule = db
+    .prepare(
+      "SELECT has_discount, discount_rate, discount_desc FROM slot_quota_rules WHERE zone_id = ? AND date = ? AND time_slot = ?",
+    )
+    .get(useZoneId, date, time_slot);
+  const discountApplied =
+    slotRule && slotRule.has_discount ? slotRule.discount_rate : null;
+
   let appointmentStatus = "pending";
   let queuePosition = null;
   if (isRestricted) {
@@ -436,10 +516,11 @@ app.post("/api/appointments", (req, res) => {
 
   const info = db
     .prepare(
-      `INSERT INTO appointments (time_slot, date, count, status, visitor_name, visitor_phone, queue_position)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO appointments (zone_id, time_slot, date, count, status, visitor_name, visitor_phone, queue_position, discount_applied)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
+      useZoneId,
       time_slot,
       date,
       count,
@@ -447,6 +528,7 @@ app.post("/api/appointments", (req, res) => {
       visitor_name || "",
       visitor_phone || "",
       queuePosition,
+      discountApplied,
     );
 
   if (appointmentStatus !== "queued") {
@@ -459,12 +541,22 @@ app.post("/api/appointments", (req, res) => {
     ).run(confirmedBooked, date);
   }
 
+  peakShift.calcAllCongestion(date);
+  peakShift.calcAllSlotQuotaRules(date);
+
   res.json({
     id: info.lastInsertRowid,
     status: appointmentStatus,
     queue_position: queuePosition,
+    discount_applied: discountApplied,
+    discount_desc:
+      slotRule && slotRule.has_discount ? slotRule.discount_desc : null,
     message:
-      appointmentStatus === "queued" ? "限流中，已加入排队候补" : "预约成功",
+      appointmentStatus === "queued"
+        ? "限流中，已加入排队候补"
+        : discountApplied
+          ? `预约成功，享${(discountApplied * 10).toFixed(1)}折错峰优惠`
+          : "预约成功",
   });
 });
 
@@ -634,9 +726,132 @@ app.get("/api/restriction-logs", (req, res) => {
   res.json(logs);
 });
 
+app.get("/api/peak-shift/congestion", (req, res) => {
+  const { date = today(), zone_id } = req.query;
+  const force = req.query.force === "1" || req.query.force === "true";
+  if (force) peakShift.calcAllCongestion(date);
+  const data = peakShift.getCongestion(date, zone_id || null);
+  res.json({ date, zone_id: zone_id || null, items: data });
+});
+
+app.get("/api/peak-shift/quota-rules", (req, res) => {
+  const { date = today(), zone_id } = req.query;
+  const force = req.query.force === "1" || req.query.force === "true";
+  if (force) {
+    peakShift.calcAllCongestion(date);
+    peakShift.calcAllSlotQuotaRules(date);
+  }
+  const data = peakShift.getSlotQuotaRules(date, zone_id || null);
+  res.json({ date, zone_id: zone_id || null, items: data });
+});
+
+app.post("/api/peak-shift/quota-rules/manual", (req, res) => {
+  const { zone_id, date = today(), time_slot, ratio } = req.body;
+  if (!time_slot || ratio == null) {
+    return res.status(400).json({ error: "缺少必要参数 time_slot 或 ratio" });
+  }
+  if (ratio < 0 || ratio > 2) {
+    return res.status(400).json({ error: "限放比例必须在 0~2 之间" });
+  }
+  const useZoneId = zone_id || "pier";
+  const rule = peakShift.setManualQuotaRatio(useZoneId, date, time_slot, ratio);
+  const zoneRow = db
+    .prepare("SELECT name FROM zones WHERE id = ?")
+    .get(useZoneId);
+  db.prepare(
+    `INSERT INTO control_commands (zone_id, command_type, content)
+     VALUES (?, 'quota', ?)`,
+  ).run(
+    useZoneId,
+    `调控员手动设置${zoneRow ? zoneRow.name : "片区"}${time_slot}时段放号比例为 ${(ratio * 100).toFixed(0)}%，最终配额 ${rule ? rule.final_quota : 0} 人`,
+  );
+  res.json({ success: true, rule });
+});
+
+app.post("/api/peak-shift/quota-rules/reset-manual", (req, res) => {
+  const { zone_id, date = today(), time_slot } = req.body;
+  if (!time_slot)
+    return res.status(400).json({ error: "缺少必要参数 time_slot" });
+  const useZoneId = zone_id || "pier";
+  db.prepare(
+    `UPDATE slot_quota_rules SET manual_ratio = NULL, updated_at = CURRENT_TIMESTAMP
+     WHERE zone_id = ? AND date = ? AND time_slot = ?`,
+  ).run(useZoneId, date, time_slot);
+  peakShift.calcAllSlotQuotaRules(date);
+  const rule = peakShift
+    .getSlotQuotaRules(date, useZoneId)
+    .filter((r) => r.time_slot === time_slot)[0];
+  res.json({ success: true, rule });
+});
+
+app.get("/api/peak-shift/reshape-suggestions", (req, res) => {
+  const { date = today(), status } = req.query;
+  const data = peakShift.getReshapeSuggestions(date, status || null);
+  res.json({ date, status: status || "all", items: data });
+});
+
+app.post("/api/peak-shift/generate-suggestions", (req, res) => {
+  const { date = today() } = req.body;
+  peakShift.calcAllCongestion(date);
+  peakShift.calcAllSlotQuotaRules(date);
+  const suggestions = peakShift.generateReshapeSuggestions(date);
+  res.json({
+    success: true,
+    new_suggestions: suggestions.length,
+    items: suggestions,
+  });
+});
+
+app.post("/api/peak-shift/reshape-suggestions/:id/accept", (req, res) => {
+  const result = peakShift.acceptReshapeSuggestion(Number(req.params.id));
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post("/api/peak-shift/reshape-suggestions/:id/reject", (req, res) => {
+  const result = peakShift.rejectReshapeSuggestion(Number(req.params.id));
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.get("/api/peak-shift/stats", (req, res) => {
+  const { date = today() } = req.query;
+  const force = req.query.force === "1" || req.query.force === "true";
+  if (force) {
+    peakShift.calcAllCongestion(date);
+    peakShift.calcAllSlotQuotaRules(date);
+    peakShift.generateReshapeSuggestions(date);
+  }
+  const stats = peakShift.getOffPeakStats(date);
+  res.json(stats);
+});
+
+app.post("/api/peak-shift/run-cycle", (req, res) => {
+  const { date = today() } = req.body;
+  const result = peakShift.runFullCycle(date);
+  res.json({ success: true, ...result });
+});
+
+setInterval(
+  () => {
+    try {
+      peakShift.runFullCycle(today());
+    } catch (e) {
+      console.error("错峰调控周期任务失败:", e.message);
+    }
+  },
+  5 * 60 * 1000,
+);
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🏝️  海岛客流动态监测系统已启动`);
   console.log(`📡 服务端口: ${PORT}`);
   console.log(`🖥️  访问地址: http://localhost:${PORT}`);
+  try {
+    peakShift.runFullCycle(today());
+    console.log(`⚡ 错峰调控引擎已初始化`);
+  } catch (e) {
+    console.error("错峰调控初始化失败:", e.message);
+  }
 });

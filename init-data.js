@@ -129,10 +129,14 @@ function seedIslandStatus(db) {
 }
 
 function seedAppointments(db) {
+  const zoneIds = zones.map((z) => z.id);
   const appointments = [];
   for (let i = 0; i < timeSlots.length; i++) {
     const slot = timeSlots[i];
-    const count = 150 + Math.floor(Math.random() * 200);
+    const isPeak = i >= 3 && i <= 7;
+    const count = isPeak
+      ? 250 + Math.floor(Math.random() * 200)
+      : 80 + Math.floor(Math.random() * 120);
     for (let j = 0; j < Math.ceil(count / 10); j++) {
       const batchCount = Math.min(10, count - j * 10);
       const status =
@@ -145,7 +149,9 @@ function seedAppointments(db) {
               ? "arrived"
               : "pending"
             : "pending";
+      const zIdx = Math.floor(Math.random() * zoneIds.length);
       appointments.push({
+        zone_id: zoneIds[zIdx],
         time_slot: slot,
         date: today,
         count: batchCount,
@@ -157,8 +163,8 @@ function seedAppointments(db) {
     }
   }
   const stmt =
-    db.prepare(`INSERT INTO appointments (time_slot, date, count, status, visitor_name, visitor_phone, arrived_at)
-    VALUES (@time_slot, @date, @count, @status, @visitor_name, @visitor_phone, @arrived_at)`);
+    db.prepare(`INSERT INTO appointments (zone_id, time_slot, date, count, status, visitor_name, visitor_phone, arrived_at)
+    VALUES (@zone_id, @time_slot, @date, @count, @status, @visitor_name, @visitor_phone, @arrived_at)`);
   const tx = db.transaction((list) => {
     for (const a of list) stmt.run(a);
   });
@@ -258,11 +264,16 @@ function run() {
   seedControlCommands(db);
   seedFlowRestriction(db);
 
+  const peakShift = require("./peak-shift");
+  peakShift.runFullCycle(today);
+  peakShift.generateReshapeSuggestions(today);
+
   console.log(`✅ 数据初始化完成！`);
   console.log(`📅 日期: ${today}`);
   console.log(`🏝️  已加载 ${zones.length} 个片区`);
   console.log(`📊 已生成 ${timeSlots.length} 个时段的客流数据`);
   console.log(`⚠️  已设置预警: 沙滩(黄色)、栈道(红色)`);
+  console.log(`⚡ 错峰调控数据已生成`);
   console.log(`📍 数据库: ${dbPath}`);
 }
 

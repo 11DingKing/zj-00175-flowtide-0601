@@ -55,9 +55,14 @@
 
       .status-bar {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(6, 1fr);
         gap: 16px;
         margin-bottom: 25px;
+      }
+      @media (max-width: 1200px) {
+        .status-bar {
+          grid-template-columns: repeat(3, 1fr);
+        }
       }
       .stat-card {
         background: rgba(22, 43, 74, 0.7);
@@ -528,6 +533,210 @@
         background: rgba(64, 158, 255, 0.4);
         border-radius: 3px;
       }
+
+      .heatmap-grid {
+        display: grid;
+        gap: 4px;
+      }
+      .heatmap-header {
+        display: grid;
+        grid-template-columns: 100px repeat(11, 1fr);
+        gap: 4px;
+        margin-bottom: 4px;
+      }
+      .heatmap-header div {
+        font-size: 10px;
+        color: #8c9bb5;
+        text-align: center;
+      }
+      .heatmap-row {
+        display: grid;
+        grid-template-columns: 100px repeat(11, 1fr);
+        gap: 4px;
+        align-items: center;
+      }
+      .heatmap-zone {
+        font-size: 12px;
+        color: #e0e6ef;
+        padding: 6px 4px;
+      }
+      .heatmap-cell {
+        aspect-ratio: 1;
+        border-radius: 3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.15s;
+        position: relative;
+      }
+      .heatmap-cell:hover {
+        transform: scale(1.1);
+        z-index: 10;
+      }
+      .heatmap-cell .tooltip {
+        display: none;
+        position: absolute;
+        bottom: 110%;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0, 0, 0, 0.9);
+        color: #fff;
+        padding: 6px 10px;
+        border-radius: 4px;
+        font-size: 11px;
+        white-space: nowrap;
+        z-index: 100;
+        pointer-events: none;
+      }
+      .heatmap-cell:hover .tooltip {
+        display: block;
+      }
+      .congestion-idle {
+        background: rgba(82, 196, 26, 0.3);
+      }
+      .congestion-light {
+        background: rgba(82, 196, 26, 0.6);
+      }
+      .congestion-normal {
+        background: rgba(64, 169, 255, 0.7);
+      }
+      .congestion-busy {
+        background: rgba(250, 173, 20, 0.8);
+      }
+      .congestion-overload {
+        background: rgba(255, 77, 79, 0.9);
+      }
+
+      .quota-ctrl {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .quota-ctrl select,
+      .quota-ctrl input {
+        background: rgba(10, 22, 40, 0.8);
+        border: 1px solid rgba(64, 158, 255, 0.3);
+        border-radius: 4px;
+        padding: 6px 10px;
+        color: #e0e6ef;
+        font-size: 12px;
+      }
+      .quota-ctrl button {
+        padding: 6px 12px;
+        background: linear-gradient(90deg, #1890ff, #40a9ff);
+        border: none;
+        border-radius: 4px;
+        color: #fff;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .quota-ctrl button.secondary {
+        background: rgba(82, 196, 26, 0.2);
+        border: 1px solid rgba(82, 196, 26, 0.4);
+        color: #52c41a;
+      }
+
+      .reshape-card {
+        background: rgba(10, 22, 40, 0.8);
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border-left: 3px solid #faad14;
+      }
+      .reshape-card.accepted {
+        border-left-color: #52c41a;
+      }
+      .reshape-card.rejected {
+        border-left-color: #8c9bb5;
+        opacity: 0.6;
+      }
+      .reshape-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      .reshape-visitor {
+        font-size: 13px;
+        color: #fff;
+        font-weight: 600;
+      }
+      .reshape-count {
+        font-size: 11px;
+        color: #8c9bb5;
+      }
+      .reshape-body {
+        font-size: 12px;
+        color: #d9d9d9;
+        margin-bottom: 8px;
+      }
+      .reshape-body .arrow {
+        color: #40a9ff;
+        margin: 0 6px;
+      }
+      .reshape-discount {
+        display: inline-block;
+        background: rgba(82, 196, 26, 0.15);
+        color: #52c41a;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 11px;
+        margin-left: 6px;
+      }
+      .reshape-actions {
+        display: flex;
+        gap: 6px;
+      }
+      .reshape-actions button {
+        padding: 4px 10px;
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+        border: none;
+      }
+      .btn-accept {
+        background: rgba(82, 196, 26, 0.2);
+        border: 1px solid rgba(82, 196, 26, 0.4);
+        color: #52c41a;
+      }
+      .btn-reject {
+        background: rgba(255, 77, 79, 0.2);
+        border: 1px solid rgba(255, 77, 79, 0.4);
+        color: #ff4d4f;
+      }
+      .cong-badge {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 3px;
+        font-size: 10px;
+        font-weight: 600;
+      }
+      .cong-badge.idle {
+        background: rgba(82, 196, 26, 0.2);
+        color: #52c41a;
+      }
+      .cong-badge.light {
+        background: rgba(82, 196, 26, 0.3);
+        color: #73d13d;
+      }
+      .cong-badge.normal {
+        background: rgba(64, 169, 255, 0.2);
+        color: #69c0ff;
+      }
+      .cong-badge.busy {
+        background: rgba(250, 173, 20, 0.3);
+        color: #faad14;
+      }
+      .cong-badge.overload {
+        background: rgba(255, 77, 79, 0.2);
+        color: #ff4d4f;
+      }
     </style>
   </head>
   <body>
@@ -565,6 +774,16 @@
           <div class="value" id="redAlertCount">0</div>
           <div class="sub">承载量 ≥100% 已限流</div>
         </div>
+        <div class="stat-card" id="reshapedCard">
+          <div class="label">已错峰改签</div>
+          <div class="value" id="reshapedCount">0</div>
+          <div class="sub">人次</div>
+        </div>
+        <div class="stat-card" id="discountCard">
+          <div class="label">优惠引导占比</div>
+          <div class="value" id="discountRatio">0%</div>
+          <div class="sub">优惠带来的错峰</div>
+        </div>
       </div>
 
       <div class="main-grid">
@@ -586,6 +805,110 @@
             </div>
             <div class="chart-container">
               <canvas id="flowCurveChart"></canvas>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>🌡️ 片区分时段拥挤指数</span>
+              <div class="tabs" id="peakShiftActions">
+                <div class="tab active" onclick="runPeakCycle()">
+                  🔄 重新测算
+                </div>
+              </div>
+            </div>
+            <div id="congestionHeatmap"></div>
+            <div
+              style="
+                margin-top: 12px;
+                display: flex;
+                gap: 10px;
+                flex-wrap: wrap;
+              "
+            >
+              <span
+                style="
+                  font-size: 11px;
+                  color: #8c9bb5;
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                "
+                ><span class="cong-badge idle">空闲</span>≤40%</span
+              >
+              <span
+                style="
+                  font-size: 11px;
+                  color: #8c9bb5;
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                "
+                ><span class="cong-badge light">宽松</span>40~70%</span
+              >
+              <span
+                style="
+                  font-size: 11px;
+                  color: #8c9bb5;
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                "
+                ><span class="cong-badge normal">正常</span>70~90%</span
+              >
+              <span
+                style="
+                  font-size: 11px;
+                  color: #8c9bb5;
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                "
+                ><span class="cong-badge busy">繁忙</span>90~100%</span
+              >
+              <span
+                style="
+                  font-size: 11px;
+                  color: #8c9bb5;
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                "
+                ><span class="cong-badge overload">超载</span>≥100%</span
+              >
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>🎚️ 分时段放号调控</span>
+            </div>
+            <div class="quota-ctrl">
+              <select id="quotaZone">
+                <option value="">选择片区</option>
+              </select>
+              <select id="quotaSlot"></select>
+              <input
+                type="number"
+                id="quotaRatio"
+                min="0"
+                max="200"
+                step="5"
+                placeholder="限放比例%"
+              />
+              <button onclick="setManualQuota()">设置比例</button>
+              <button class="secondary" onclick="resetManualQuota()">
+                恢复自动
+              </button>
+            </div>
+            <div style="margin-top: 14px">
+              <div style="font-size: 12px; color: #8c9bb5; margin-bottom: 6px">
+                各时段配额规则
+              </div>
+              <div
+                id="quotaRulesList"
+                style="max-height: 220px; overflow-y: auto"
+              ></div>
             </div>
           </div>
 
@@ -617,7 +940,22 @@
 
           <div class="panel">
             <div class="panel-title">
-              <span>📡 调控指令下发</span>
+              <span>� 错峰改签建议</span>
+              <div class="tabs" id="reshapeTabs">
+                <div class="tab active" data-reshape="suggested">待处理</div>
+                <div class="tab" data-reshape="accepted">已接受</div>
+                <div class="tab" data-reshape="all">全部</div>
+              </div>
+            </div>
+            <div
+              id="reshapeList"
+              style="max-height: 300px; overflow-y: auto"
+            ></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>� 调控指令下发</span>
             </div>
             <div class="command-form" id="commandForm">
               <select id="cmdZone">
@@ -645,6 +983,36 @@
             <div class="panel-title">
               <span>🎫 预约管理</span>
             </div>
+            <div style="margin-bottom: 12px; display: flex; gap: 8px">
+              <select
+                id="aptFilterZone"
+                style="
+                  flex: 1;
+                  background: rgba(10, 22, 40, 0.8);
+                  border: 1px solid rgba(64, 158, 255, 0.3);
+                  border-radius: 4px;
+                  padding: 6px 10px;
+                  color: #e0e6ef;
+                  font-size: 12px;
+                "
+              >
+                <option value="">全部分区</option>
+              </select>
+              <button
+                onclick="renderAppointments()"
+                style="
+                  padding: 6px 12px;
+                  background: rgba(64, 158, 255, 0.2);
+                  color: #69c0ff;
+                  border: 1px solid rgba(64, 158, 255, 0.4);
+                  border-radius: 4px;
+                  font-size: 12px;
+                  cursor: pointer;
+                "
+              >
+                筛选
+              </button>
+            </div>
             <div class="stats-grid">
               <div class="mini-stat">
                 <div class="ms-label">今日预约额度</div>
@@ -671,6 +1039,15 @@
                 ></div>
               </div>
             </div>
+            <div style="margin-bottom: 12px">
+              <div style="font-size: 12px; color: #8c9bb5; margin-bottom: 6px">
+                分时段可用名额 & 优惠
+              </div>
+              <div
+                id="availableSlots"
+                style="max-height: 160px; overflow-y: auto"
+              ></div>
+            </div>
             <div class="appointment-list" id="appointmentList"></div>
           </div>
         </div>
@@ -681,8 +1058,10 @@
       const state = {
         currentCurve: "enter",
         currentAlert: "active",
+        currentReshape: "suggested",
         flowCurveChart: null,
         statsChart: null,
+        congestionChart: null,
       };
 
       function updateTime() {
@@ -1001,6 +1380,313 @@
       }
       window.markArrived = markArrived;
 
+      async function renderCongestionHeatmap() {
+        const data = await fetchJSON("/api/peak-shift/congestion?force=1");
+        const zones = {};
+        for (const item of data.items) {
+          if (!zones[item.zone_id]) zones[item.zone_id] = {};
+          zones[item.zone_id][item.time_slot] = item;
+        }
+        const zoneList = Object.keys(zones);
+        const zoneIdToName = {};
+        const allZones = await fetchJSON("/api/zones");
+        for (const z of allZones) zoneIdToName[z.id] = z.name;
+
+        const slotLabels = [];
+        for (let h = 8; h <= 18; h++) {
+          slotLabels.push(`${String(h).padStart(2, "0")}:00`);
+          slotLabels.push(
+            `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`,
+          );
+        }
+        const uniqueSlots = [];
+        for (let h = 8; h <= 18; h++) {
+          uniqueSlots.push(
+            `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`,
+          );
+        }
+
+        let html = '<div class="heatmap-grid">';
+        html += '<div class="heatmap-header"><div>片区</div>';
+        for (const s of uniqueSlots) {
+          html += `<div>${s.split("-")[0]}</div>`;
+        }
+        html += "</div>";
+
+        for (const zid of zoneList) {
+          html += `<div class="heatmap-row"><div class="heatmap-zone">${zoneIdToName[zid] || zid}</div>`;
+          for (const slot of uniqueSlots) {
+            const d = zones[zid] && zones[zid][slot];
+            if (d) {
+              const cls = `congestion-${d.status}`;
+              const pct = Math.round(d.congestion_index * 100);
+              html += `<div class="heatmap-cell ${cls}" onclick="selectHeatmapCell('${zid}','${slot}',${d.congestion_index})">
+                ${pct}
+                <span class="tooltip">${slot}<br>拥挤指数: ${pct}%<br>预测入园: ${d.predicted_enter}<br>已预约: ${d.booked_count}</span>
+              </div>`;
+            } else {
+              html += `<div class="heatmap-cell congestion-idle" style="opacity:0.3;">-</div>`;
+            }
+          }
+          html += "</div>";
+        }
+        html += "</div>";
+        document.getElementById("congestionHeatmap").innerHTML = html;
+      }
+      window.selectHeatmapCell = function (zoneId, slot, ci) {
+        document.getElementById("quotaZone").value = zoneId;
+        document.getElementById("quotaSlot").value = slot;
+        document.getElementById("quotaRatio").value = Math.round(ci * 100);
+      };
+
+      async function loadQuotaZoneOptions() {
+        const zones = await fetchJSON("/api/zones");
+        const qz = document.getElementById("quotaZone");
+        const afz = document.getElementById("aptFilterZone");
+        for (const z of zones) {
+          if (z.id) {
+            const opt1 = document.createElement("option");
+            opt1.value = z.id;
+            opt1.textContent = z.name;
+            qz.appendChild(opt1);
+            const opt2 = document.createElement("option");
+            opt2.value = z.id;
+            opt2.textContent = z.name;
+            afz.appendChild(opt2);
+          }
+        }
+        const qs = document.getElementById("quotaSlot");
+        for (let h = 8; h <= 18; h++) {
+          const s = `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`;
+          const opt = document.createElement("option");
+          opt.value = s;
+          opt.textContent = s;
+          qs.appendChild(opt);
+        }
+      }
+
+      async function renderQuotaRules() {
+        const zone = document.getElementById("quotaZone").value;
+        const url =
+          "/api/peak-shift/quota-rules" + (zone ? `?zone_id=${zone}` : "");
+        const data = await fetchJSON(url);
+        const container = document.getElementById("quotaRulesList");
+        if (!data.items || data.items.length === 0) {
+          container.innerHTML =
+            '<div style="text-align:center; color:#8c9bb5; padding:20px;">暂无配额数据</div>';
+          return;
+        }
+        const byZone = {};
+        for (const item of data.items) {
+          const key = item.zone_id || "all";
+          if (!byZone[key]) byZone[key] = [];
+          byZone[key].push(item);
+        }
+        let html = "";
+        for (const [zid, items] of Object.entries(byZone)) {
+          html += `<div style="margin-bottom:10px;">
+            <div style="font-size:12px; color:#69c0ff; margin-bottom:4px; font-weight:600;">${items[0].zone_name || "全岛"}</div>`;
+          for (const r of items) {
+            const ratio =
+              r.manual_ratio != null ? r.manual_ratio : r.auto_ratio;
+            const ratioPct = Math.round(ratio * 100);
+            const manualTag =
+              r.manual_ratio != null
+                ? `<span style="color:#faad14; margin-left:4px; font-size:10px;">手动${ratioPct}%</span>`
+                : `<span style="color:#8c9bb5; margin-left:4px; font-size:10px;">自动${ratioPct}%</span>`;
+            const discountTag = r.has_discount
+              ? `<span class="reshape-discount">${Math.round(r.discount_rate * 10)}折</span>`
+              : "";
+            html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px solid rgba(64,158,255,0.08); font-size:11px;">
+              <span style="color:#d9d9d9;">${r.time_slot}</span>
+              <span style="color:#8c9bb5;">配额 ${r.final_quota}${manualTag}${discountTag}</span>
+            </div>`;
+          }
+          html += "</div>";
+        }
+        container.innerHTML = html;
+      }
+
+      async function setManualQuota() {
+        const zone_id = document.getElementById("quotaZone").value;
+        const time_slot = document.getElementById("quotaSlot").value;
+        const ratioStr = document.getElementById("quotaRatio").value;
+        if (!time_slot || !ratioStr) return alert("请选择片区、时段并输入比例");
+        const ratio = Number(ratioStr) / 100;
+        await fetch("/api/peak-shift/quota-rules/manual", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zone_id: zone_id || null, time_slot, ratio }),
+        });
+        renderQuotaRules();
+        renderCongestionHeatmap();
+        alert("已设置手动限放比例");
+      }
+      window.setManualQuota = setManualQuota;
+
+      async function resetManualQuota() {
+        const zone_id = document.getElementById("quotaZone").value;
+        const time_slot = document.getElementById("quotaSlot").value;
+        if (!time_slot) return alert("请选择片区和时段");
+        await fetch("/api/peak-shift/quota-rules/reset-manual", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zone_id: zone_id || null, time_slot }),
+        });
+        renderQuotaRules();
+        renderCongestionHeatmap();
+        alert("已恢复自动调控");
+      }
+      window.resetManualQuota = resetManualQuota;
+
+      async function runPeakCycle() {
+        await fetch("/api/peak-shift/run-cycle", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        renderCongestionHeatmap();
+        renderQuotaRules();
+        renderReshapeSuggestions();
+        renderOffPeakStats();
+        renderAvailableSlots();
+      }
+      window.runPeakCycle = runPeakCycle;
+
+      async function renderReshapeSuggestions() {
+        const url =
+          state.currentReshape === "all"
+            ? "/api/peak-shift/reshape-suggestions"
+            : `/api/peak-shift/reshape-suggestions?status=${state.currentReshape}`;
+        const data = await fetchJSON(url);
+        const container = document.getElementById("reshapeList");
+        if (!data.items || data.items.length === 0) {
+          container.innerHTML =
+            '<div style="text-align:center; color:#52c41a; padding:30px 0;">✅ 暂无改签建议</div>';
+          return;
+        }
+        container.innerHTML = data.items
+          .map((r) => {
+            const origCong = r.original_congestion || 0;
+            const tgtCong = r.target_congestion || 0;
+            return `
+          <div class="reshape-card ${r.status}">
+            <div class="reshape-head">
+              <span class="reshape-visitor">${r.visitor_name || "游客"} ${r.zone_name ? "· " + r.zone_name : ""}</span>
+              <span class="reshape-count">${r.moved_count}人</span>
+            </div>
+            <div class="reshape-body">
+              <span class="cong-badge ${origCong >= 1 ? "overload" : origCong >= 0.9 ? "busy" : origCong >= 0.7 ? "normal" : "light"}">${r.original_slot}</span>
+              <span class="arrow">→</span>
+              <span class="cong-badge ${tgtCong >= 1 ? "overload" : tgtCong >= 0.9 ? "busy" : tgtCong >= 0.7 ? "normal" : "light"}">${r.target_slot}</span>
+              ${r.discount_applied ? `<span class="reshape-discount">${Math.round(r.discount_applied * 10)}折优惠</span>` : ""}
+            </div>
+            ${
+              r.status === "suggested"
+                ? `
+            <div class="reshape-actions">
+              <button class="btn-accept" onclick="acceptReshape(${r.id})">接受改签</button>
+              <button class="btn-reject" onclick="rejectReshape(${r.id})">暂不改签</button>
+            </div>`
+                : r.status === "accepted"
+                  ? `<div style="font-size:11px; color:#52c41a;">✓ 已改签 ${r.accepted_at ? new Date(r.accepted_at).toLocaleTimeString("zh-CN") : ""}</div>`
+                  : `<div style="font-size:11px; color:#8c9bb5;">✗ 已拒绝</div>`
+            }
+          </div>`;
+          })
+          .join("");
+      }
+
+      async function acceptReshape(id) {
+        const res = await fetch(
+          `/api/peak-shift/reshape-suggestions/${id}/accept`,
+          { method: "POST" },
+        );
+        const data = await res.json();
+        if (!data.success) return alert(data.error || "改签失败");
+        alert(`改签成功，已迁移 ${data.moved_count} 人`);
+        renderReshapeSuggestions();
+        renderCongestionHeatmap();
+        renderQuotaRules();
+        renderAppointments();
+        renderOffPeakStats();
+      }
+      window.acceptReshape = acceptReshape;
+
+      async function rejectReshape(id) {
+        await fetch(`/api/peak-shift/reshape-suggestions/${id}/reject`, {
+          method: "POST",
+        });
+        renderReshapeSuggestions();
+      }
+      window.rejectReshape = rejectReshape;
+
+      async function renderAvailableSlots() {
+        const zone = document.getElementById("aptFilterZone").value;
+        const url =
+          "/api/appointments/available-slots" +
+          (zone ? `?zone_id=${zone}` : "");
+        const data = await fetchJSON(url);
+        const container = document.getElementById("availableSlots");
+        if (!data.slots || data.slots.length === 0) {
+          container.innerHTML =
+            '<div style="text-align:center; color:#8c9bb5; padding:10px;">暂无数据</div>';
+          return;
+        }
+        const byZone = {};
+        for (const s of data.slots) {
+          const k = s.zone_id || "all";
+          if (!byZone[k]) byZone[k] = [];
+          byZone[k].push(s);
+        }
+        let html = "";
+        for (const [zid, slots] of Object.entries(byZone)) {
+          html += `<div style="margin-bottom:8px;"><div style="font-size:11px; color:#69c0ff; margin-bottom:3px; font-weight:600;">${slots[0].zone_name || "全岛"}</div>`;
+          for (const s of slots) {
+            const pct =
+              s.final_quota > 0
+                ? Math.round((s.booked_count / s.final_quota) * 100)
+                : 0;
+            const discountTag = s.has_discount
+              ? `<span class="reshape-discount">${Math.round(s.discount_rate * 10)}折</span>`
+              : "";
+            const cls = s.congestion_status;
+            html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:3px 0; font-size:11px; border-bottom:1px solid rgba(64,158,255,0.06);">
+              <span><span class="cong-badge ${cls}">${s.time_slot.split("-")[0]}</span> ${discountTag}</span>
+              <span style="color:#8c9bb5;">${s.remaining_quota}/${s.final_quota} 余</span>
+            </div>`;
+          }
+          html += "</div>";
+        }
+        container.innerHTML = html;
+      }
+
+      async function renderOffPeakStats() {
+        const data = await fetchJSON("/api/peak-shift/stats?force=1");
+        if (data.reshape) {
+          document.getElementById("reshapedCount").textContent =
+            data.reshape.total_reshaped_people;
+          const ratio = Math.round(
+            data.reshape.discount_contribution_ratio * 100,
+          );
+          document.getElementById("discountRatio").textContent = ratio + "%";
+        }
+      }
+
+      document.getElementById("reshapeTabs").addEventListener("click", (e) => {
+        if (!e.target.classList.contains("tab")) return;
+        document
+          .querySelectorAll("#reshapeTabs .tab")
+          .forEach((t) => t.classList.remove("active"));
+        e.target.classList.add("active");
+        state.currentReshape = e.target.dataset.reshape;
+        renderReshapeSuggestions();
+      });
+
+      document.getElementById("quotaZone").addEventListener("change", () => {
+        renderQuotaRules();
+      });
+
       async function renderStatistics() {
         const data = await fetchJSON("/api/statistics");
 
@@ -1095,15 +1781,28 @@
         renderZoneCards(island.zones);
       }
 
+      loadQuotaZoneOptions();
       loadAll();
       renderFlowCurve();
       renderAlerts();
       renderCommands();
       renderAppointments();
       renderStatistics();
+      renderCongestionHeatmap();
+      renderQuotaRules();
+      renderReshapeSuggestions();
+      renderAvailableSlots();
+      renderOffPeakStats();
 
       setInterval(loadAll, 10000);
       setInterval(renderAlerts, 15000);
+      setInterval(() => {
+        renderCongestionHeatmap();
+        renderQuotaRules();
+        renderReshapeSuggestions();
+        renderAvailableSlots();
+        renderOffPeakStats();
+      }, 30000);
     </script>
   </body>
 </html>
